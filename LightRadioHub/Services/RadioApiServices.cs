@@ -6,7 +6,7 @@ using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
-using RadioHub.Models;
+using LightRadioHub.Models;
 
 
 namespace LightRadioHub.Services;

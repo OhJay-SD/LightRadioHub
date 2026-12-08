@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace RadioHub.Models;
+namespace LightRadioHub.Models;
 
 public sealed class RadioStation
 {
