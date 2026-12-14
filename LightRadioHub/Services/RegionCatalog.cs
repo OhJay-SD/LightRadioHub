@@ -17,13 +17,16 @@ public sealed class RegionCatalog
 		new("CL", "Chile", "South America")
 	];
 
-	public IReadOnlyList<string> GetRegions() =>
+	
+	
+	// Should be instanced. These statics are only while this is a WIP, will need revising later.
+	public static IReadOnlyList<string> GetRegions() =>
 		AllCountries
 			.Select(c => c.RegionId)
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.ToArray();
 
-	public IReadOnlyList<CountryItem> GetCountries(string? regionId)
+	public static IReadOnlyList<CountryItem> GetCountries(string? regionId)
 	{
 		if (string.IsNullOrWhiteSpace(regionId))
 		{

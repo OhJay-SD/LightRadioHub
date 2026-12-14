@@ -18,7 +18,7 @@ public sealed class AudioPlayerService : IDisposable
 		_mediaPlayer = new MediaPlayer(_libVlc);
 		{
 			Volume = 75;
-		};
+		}
 	}
 
 	public bool IsPlaying => _mediaPlayer.IsPlaying;

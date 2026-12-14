@@ -17,7 +17,7 @@ public sealed class RadioApiService
 
     // You can rotate among de1, nl1, or at1 if one mirror is slow.
     //Maybe figure some way of automatically detect mirror speed and choose based on that within UI?
-    //or aytomatically tbh.
+    //or automatically tbh.
     private const string BaseUrl = "https://de1.api.radio-browser.info";
 
     public RadioApiService(HttpClient? httpClient = null)
