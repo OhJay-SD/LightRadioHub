@@ -1,16 +1,128 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LightRadioHub.ViewModels"
+        xmlns:models="using:LightRadioHub.Models"
         x:Class="LightRadioHub.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
         Title="LightRadioHub"
-        Width="500"
-        Height="300">
+        Width="960"
+        Height="640">
 
-    <StackPanel HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Orientation="Horizontal"
-                Spacing="12">
-        <Button Content="Test Play" Click="OnTestPlayChild" />
-        <Button Content="Stop" Click="OnTestStopChild" />
-    </StackPanel>
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="280,*">
+        <!-- LEFT PANE with a clear right-edge divider -->
+        <Border Grid.Row="0"
+                Grid.Column="0"
+                Padding="12"
+                Background="#1E1F22"
+                BorderBrush="#34363C"
+                BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="True">
+                <!-- Larger, more defined breadcrumb buttons -->
+                <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,12">
+                    <Button Content="{Binding SelectedRegion}"
+                            Command="{Binding JumpToRegionsCommand}"
+                            IsVisible="{Binding SelectedRegion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            MinHeight="38"
+                            CornerRadius="6"
+                            Opacity="0.75" />
 
+                    <Button Content="{Binding SelectedCountryBreadcrumbText}"
+                            Command="{Binding JumpToCountriesCommand}"
+                            IsVisible="{Binding SelectedCountry, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            MinHeight="38"
+                            CornerRadius="6"
+                            Opacity="0.75" />
+                    
+                </StackPanel>
+
+                <!-- Level 1: Regions (when no region is selected) -->
+                <ListBox ItemsSource="{Binding Regions}"
+                         SelectedItem="{Binding SelectedRegion}"
+                         IsVisible="{Binding SelectedRegion, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+
+                <!-- Level 2: Countries (when region is selected and no country is selected) -->
+                <ListBox ItemsSource="{Binding Countries}"
+                         SelectedItem="{Binding SelectedCountry}"
+                         IsVisible="{Binding IsCountryLevelVisible}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:CountryItem">
+                            <TextBlock Text="{Binding CountryName}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Level 3: States / Cities (when country is selected) -->
+                <ListBox ItemsSource="{Binding States}"
+                         SelectedItem="{Binding SelectedState}"
+                         IsVisible="{Binding IsStateLevelVisible}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:StateGroup">
+                            <TextBlock Text="{Binding StateName}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- RIGHT PANE: Dynamic Header + Stations List (Single-click selects, Double-click or Play button plays) -->
+        <Border Grid.Row="0" 
+                Grid.Column="1"
+                BorderThickness="1,0,0,0"
+                Background="#1E1F22"
+                BorderBrush="#34363C"
+                Padding="12">
+            <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding RightPaneHeader}"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,10" />
+
+                <ListBox x:Name="StationListBox"
+                         ItemsSource="{Binding DisplayedStations}"
+                         DoubleTapped="StationListBox_DoubleTapped">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:RadioStation">
+                            <Grid ColumnDefinitions="*,Auto" Margin="4">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding DisplayState}" FontSize="12" Opacity="0.7" />
+                                </StackPanel>
+
+                                <Button Grid.Column="1"
+                                        Content="Play"
+                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PlayStationCommand}"
+                                        CommandParameter="{Binding}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- BOTTOM PLAYER BAR: Decoupled from browsing -->
+        <Border Grid.Row="1" 
+                Grid.Column="0" 
+                Grid.ColumnSpan="2" 
+                BorderThickness="0,1,0,0"
+                Background="#1E1F22"
+                BorderBrush="#34363C"
+                Padding="12">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Content="Stop"
+                        Command="{Binding StopPlaybackCommand}"
+                        IsEnabled="{Binding IsPlaying}" />
+
+                <TextBlock Text="{Binding NowPlayingStation.Name, TargetNullValue='Nothing playing'}"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

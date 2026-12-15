@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
-using System.Net.Http.Json;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using LightRadioHub.Models;
-
 
 namespace LightRadioHub.Services;
 
@@ -16,8 +15,6 @@ public sealed class RadioApiService
     private readonly HttpClient _httpClient;
 
     // You can rotate among de1, nl1, or at1 if one mirror is slow.
-    //Maybe figure some way of automatically detect mirror speed and choose based on that within UI?
-    //or automatically tbh.
     private const string BaseUrl = "https://de1.api.radio-browser.info";
 
     public RadioApiService(HttpClient? httpClient = null)
@@ -28,7 +25,7 @@ public sealed class RadioApiService
         if (!_httpClient.DefaultRequestHeaders.UserAgent.Any())
         {
             _httpClient.DefaultRequestHeaders.UserAgent.Add(
-                new ProductInfoHeaderValue("RadioHub", "0.1"));
+                new ProductInfoHeaderValue("LightRadioHub", "0.1"));
         }
     }
 
@@ -51,16 +48,18 @@ public sealed class RadioApiService
             return [];
 
         return stations
-            .Where(s => !string.IsNullOrWhiteSpace(s.Name) && !string.IsNullOrWhiteSpace(s.UrlResolved))
+            .Where(s => s is not null
+                      && !string.IsNullOrWhiteSpace(s.Name)
+                      && !string.IsNullOrWhiteSpace(s.UrlResolved))
             .Select(s => new RadioStation
             {
-                StationUuid = s.StationUuid,
-                Name = s.Name.Trim(),
-                UrlResolved = s.UrlResolved.Trim(),
-                CountryCode = s.CountryCode.Trim(),
-                State = s.State.Trim(),
-                Tags = s.Tags.Trim(),
-                Codec = s.Codec.Trim(),
+                StationUuid = s.StationUuid?.Trim() ?? string.Empty,
+                Name = s.Name!.Trim(),
+                UrlResolved = s.UrlResolved!.Trim(),
+                CountryCode = s.CountryCode?.Trim() ?? normalizedCode,
+                State = s.State?.Trim() ?? string.Empty,
+                Tags = s.Tags?.Trim() ?? string.Empty,
+                Codec = s.Codec?.Trim() ?? string.Empty,
                 Bitrate = s.Bitrate,
                 Hls = s.Hls
             })

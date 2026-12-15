@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LightRadioHub.Models;
@@ -12,6 +14,8 @@ namespace LightRadioHub.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly Random _rng = new();
+    private readonly RadioApiService _radioApi = new();
+    private CancellationTokenSource? _countryLoadCts;
 
     // Session caches so revisiting a region or country reuses its sample
     private readonly Dictionary<string, List<RadioStation>> _regionSampleCache = new(StringComparer.OrdinalIgnoreCase);
@@ -19,7 +23,29 @@ public partial class MainWindowViewModel : ObservableObject
 
     // Master stations loaded per country during the session so state/city picks
     // filter locally without extra network round-trips.
-    private readonly Dictionary<string, List<RadioStation>> _countryStationsCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<RadioStation>> _countryStationsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+    
+    // Session Sample & Filtering Helpers
+    private List<RadioStation> PickRandomSample(IReadOnlyList<RadioStation> source, int count)
+    {
+        if (source.Count == 0)
+            return new List<RadioStation>();
+
+        return source
+            .OrderBy(_ => _rng.Next())
+            .Take(Math.Min(count, source.Count))
+            .ToList();
+    }
+
+    private void ReplaceDisplayedStations(IEnumerable<RadioStation> stations)
+    {
+        DisplayedStations.Clear();
+        foreach (var station in stations)
+        {
+            DisplayedStations.Add(station);
+        }
+    }
 
     public MainWindowViewModel()
     {
@@ -35,7 +61,7 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<CountryItem> Countries { get; } = new();
     public ObservableCollection<StateGroup> States { get; } = new();
 
-    // Right-Pane Active Station List 
+    // Right-Pane Active Station List
     public ObservableCollection<RadioStation> DisplayedStations { get; } = new();
 
     // Menu Selection State
@@ -48,10 +74,13 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RightPaneHeader))]
     [NotifyPropertyChangedFor(nameof(IsStateLevelVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCountryLevelVisible))]
+    [NotifyPropertyChangedFor(nameof(SelectedCountryBreadcrumbText))]
     private CountryItem? _selectedCountry;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RightPaneHeader))]
+    public string SelectedCountryBreadcrumbText => SelectedCountry?.CountryName ?? string.Empty;
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(RightPaneHeader))]
     private StateGroup? _selectedState;
 
     // Left-Pane Visibility Helpers
@@ -80,17 +109,17 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // Playback State 
+    // Playback State
     // Browsing updates selections and DisplayedStations; it never mutates these.
-    [ObservableProperty]
-    private RadioStation? _nowPlayingStation;
+    [ObservableProperty] private RadioStation? _nowPlayingStation;
 
-    [ObservableProperty]
-    private bool _isPlaying;
+    [ObservableProperty] private bool _isPlaying;
 
     // Cascade Hooks
     partial void OnSelectedRegionChanged(string? value)
     {
+        CancelPendingCountryLoad();
+
         // Clear narrower selections so stale child state never lingers
         SelectedCountry = null;
         SelectedState = null;
@@ -117,6 +146,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedCountryChanged(CountryItem? value)
     {
+        CancelPendingCountryLoad();
+
         // Clear any city/state from a previous country
         SelectedState = null;
         States.Clear();
@@ -132,17 +163,13 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 DisplayedStations.Clear();
             }
+
             return;
         }
 
-        // Load states/cities for the newly selected country
-        foreach (var state in GetStatesForCountry(value))
-        {
-            States.Add(state);
-        }
-
-        // Switch right pane to this country's session sample
-        ReplaceDisplayedStations(GetOrCreateCountrySample(value));
+        var cts = new CancellationTokenSource();
+        _countryLoadCts = cts;
+        _ = LoadCountryStationsAsync(value, cts.Token);
     }
 
     partial void OnSelectedStateChanged(StateGroup? value)
@@ -161,13 +188,64 @@ public partial class MainWindowViewModel : ObservableObject
 
         var countryStations = GetStationsForCountryCached(SelectedCountry);
         var filtered = countryStations
-            .Where(s => string.Equals(s.State?.Trim(), value.StateName.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(s => string.Equals(s.DisplayState, value.StateName, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         ReplaceDisplayedStations(filtered);
     }
 
-    // Escape-Hatch Commands 
+    private async Task LoadCountryStationsAsync(CountryItem country, CancellationToken ct)
+    {
+        string key = country.CountryCode;
+
+        if (!_countryStationsCache.TryGetValue(key, out var stations))
+        {
+            try
+            {
+                var fetched = await _radioApi.GetStationsByCountryAsync(key, ct);
+                if (ct.IsCancellationRequested)
+                    return;
+
+                stations = fetched.ToList();
+                _countryStationsCache[key] = stations;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                if (ct.IsCancellationRequested)
+                    return;
+
+                stations = new List<RadioStation>();
+                _countryStationsCache[key] = stations;
+            }
+        }
+
+        if (ct.IsCancellationRequested || !ReferenceEquals(SelectedCountry, country))
+            return;
+
+        States.Clear();
+        foreach (var state in GetStatesForCountry(country))
+        {
+            States.Add(state);
+        }
+
+        ReplaceDisplayedStations(GetOrCreateCountrySample(country));
+    }
+
+    private void CancelPendingCountryLoad()
+    {
+        if (_countryLoadCts is null)
+            return;
+
+        _countryLoadCts.Cancel();
+        _countryLoadCts.Dispose();
+        _countryLoadCts = null;
+    }
+
+    // Escape-Hatch Commands
     // Clicking the faded Region breadcrumb jumps back to Region selection
     [RelayCommand]
     private void JumpToRegions()
@@ -182,7 +260,7 @@ public partial class MainWindowViewModel : ObservableObject
         SelectedCountry = null;
     }
 
-    // Playback Commands (Explicit User Action Only) 
+    // Playback Commands (Explicit User Action Only)
     [RelayCommand]
     private void PlayStation(RadioStation? station)
     {
@@ -201,7 +279,7 @@ public partial class MainWindowViewModel : ObservableObject
         // Audio service stop call goes here
     }
 
-    // Session Sample & Filtering Helpers 
+    // Session Sample & Filtering Helpers
     private List<RadioStation> GetOrCreateRegionSample(string region)
     {
         if (_regionSampleCache.TryGetValue(region, out var cached))
@@ -235,8 +313,6 @@ public partial class MainWindowViewModel : ObservableObject
         if (_countryStationsCache.TryGetValue(key, out var cached))
             return cached;
 
-        // Wire your Radio Browser client call here when ready; keep an empty list
-        // as a safe fallback until data is fetched.
         var stations = new List<RadioStation>();
         _countryStationsCache[key] = stations;
         return stations;
@@ -246,29 +322,11 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var stations = GetStationsForCountryCached(country);
         return stations
-            .Where(s => !string.IsNullOrWhiteSpace(s.State))
-            .GroupBy(s => s.State.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new StateGroup(g.Key, g.ToList()))
-            .OrderBy(sg => sg.StateName, StringComparer.CurrentCultureIgnoreCase);
-    }
-
-    private List<RadioStation> PickRandomSample(IReadOnlyList<RadioStation> source, int count)
-    {
-        if (source.Count == 0)
-            return new List<RadioStation>();
-
-        return source
-            .OrderBy(_ => _rng.Next())
-            .Take(Math.Min(count, source.Count))
-            .ToList();
-    }
-
-    private void ReplaceDisplayedStations(IEnumerable<RadioStation> stations)
-    {
-        DisplayedStations.Clear();
-        foreach (var station in stations)
-        {
-            DisplayedStations.Add(station);
-        }
+            .GroupBy(s => s.DisplayState, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(g => g.Key == "Unspecified / General" ? 1 : 0)
+            .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => new StateGroup(
+                StateName: g.Key,
+                Stations: g.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList()));
     }
 }

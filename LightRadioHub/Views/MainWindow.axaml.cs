@@ -1,33 +1,25 @@
-using System;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
-using LightRadioHub.Services;
+using Avalonia.Input;
+using LightRadioHub.Models;
+using LightRadioHub.ViewModels;
 
 namespace LightRadioHub.Views;
 
 public partial class MainWindow : Window
 {
-	private readonly AudioPlayerService _player = new();
-	
 	public MainWindow()
 	{
 		InitializeComponent();
 	}
 
-	private void OnTestPlayChild(object? sender, RoutedEventArgs e)
+	private void StationListBox_DoubleTapped(object? sender, TappedEventArgs e)
 	{
-		///need live stream URL
-		_player.Play("http://lr2mp1.latvijasradio.lv:8002/;");
-	}
-	private void OnTestStopChild(object? sender, RoutedEventArgs e)
-	{
-		_player.Stop();
-	}
+		if (DataContext is not MainWindowViewModel vm)
+			return;
 
-	protected override void OnClosed(EventArgs e)
-	{
-		_player.Dispose();
-		base.OnClosed(e);
+		if (sender is ListBox { SelectedItem: RadioStation station })
+		{
+			vm.PlayStationCommand.Execute(station);
+		}
 	}
-
 }
