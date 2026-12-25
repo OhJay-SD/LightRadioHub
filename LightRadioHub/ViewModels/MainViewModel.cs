@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -71,6 +72,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsStateLevelVisible))]
     private string? _selectedRegion;
 
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RightPaneHeader))]
     [NotifyPropertyChangedFor(nameof(IsStateLevelVisible))]
@@ -78,10 +80,12 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedCountryBreadcrumbText))]
     private CountryItem? _selectedCountry;
 
+
     public string SelectedCountryBreadcrumbText => SelectedCountry?.CountryName ?? string.Empty;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RightPaneHeader))]
     private StateGroup? _selectedState;
+
 
     // Left-Pane Visibility Helpers
     // True once a region is chosen (left pane can show Region breadcrumb + Countries)
@@ -115,6 +119,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty] private bool _isPlaying;
 
+    // Loading / Status State
+    [ObservableProperty] private bool _isLoadingStations;
+
+    [ObservableProperty] private string? _statusMessage;
+    
     // Cascade Hooks
     partial void OnSelectedRegionChanged(string? value)
     {
@@ -197,29 +206,58 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task LoadCountryStationsAsync(CountryItem country, CancellationToken ct)
     {
         string key = country.CountryCode;
+        IsLoadingStations = true;
+        StatusMessage = $"Loading {country.CountryName}...";
 
-        if (!_countryStationsCache.TryGetValue(key, out var stations))
+        List<RadioStation>? stations = null;
+        bool fetchSucceeded = _countryStationsCache.TryGetValue(key, out stations) && stations.Count > 0;
+        
+//        //Logging fetch
+//        var logPath = "/tmp/lightradiohub-debug.log";
+//        File.AppendAllText(logPath, $"{DateTime.UtcNow:O} key={key} cached={fetchSucceeded} count={stations?.Count ?? -1} cancelled={ct.IsCancellationRequested}\n");
+        
+        Console.WriteLine($"Still running before if Fetch");
+
+        if (!fetchSucceeded)
         {
+//            //It ain't for some reason
+            Console.WriteLine($"Still running before try");
+            
+//            //this shit ain't firing
+//            File.AppendAllText(logPath, $"{DateTime.UtcNow:O} ENTER {key} canceled={ct.IsCancellationRequested}\n");
             try
             {
                 var fetched = await _radioApi.GetStationsByCountryAsync(key, ct);
+//                File.AppendAllText(logPath, $"{DateTime.UtcNow:O} Awaiting");
+                Console.WriteLine($"Fetched {fetched.Count} for {key}");
                 if (ct.IsCancellationRequested)
                     return;
 
                 stations = fetched.ToList();
-                _countryStationsCache[key] = stations;
+                if (stations.Count > 0)
+                    _countryStationsCache[key] = stations;
+                fetchSucceeded = true;
             }
             catch (OperationCanceledException)
             {
                 return;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 if (ct.IsCancellationRequested)
                     return;
 
-                stations = new List<RadioStation>();
-                _countryStationsCache[key] = stations;
+                System.Diagnostics.Debug.WriteLine(
+                    $"[RadioApi] Failed loading {key}: {ex.GetType().Name}: {ex.Message}");
+
+                if (ReferenceEquals(SelectedCountry, country))
+                {
+                    StatusMessage = $"Could not load stations for {country.CountryName} ({ex.GetType().Name}).";
+                    States.Clear();
+                    ReplaceDisplayedStations([]);
+                    IsLoadingStations = false;
+                }
+                return;
             }
         }
 
@@ -232,7 +270,14 @@ public partial class MainWindowViewModel : ObservableObject
             States.Add(state);
         }
 
-        ReplaceDisplayedStations(GetOrCreateCountrySample(country));
+        var sample = GetOrCreateCountrySample(country);
+        ReplaceDisplayedStations(sample);
+
+        StatusMessage = stations is null || stations.Count == 0
+            ? $"No stations returned for {country.CountryName}."
+            : null;
+
+        IsLoadingStations = false;
     }
 
     private void CancelPendingCountryLoad()
@@ -243,6 +288,8 @@ public partial class MainWindowViewModel : ObservableObject
         _countryLoadCts.Cancel();
         _countryLoadCts.Dispose();
         _countryLoadCts = null;
+        IsLoadingStations = false;
+        StatusMessage = null;
     }
 
     // Escape-Hatch Commands

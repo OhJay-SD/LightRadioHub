@@ -32,25 +32,32 @@ public sealed class RadioApiService
     public async Task<IReadOnlyList<RadioStation>> GetStationsByCountryAsync(
         string countryCode,
         CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(countryCode))
-            return [];
 
+
+    {
+        Console.WriteLine("Starting get of stations");
+        if (string.IsNullOrWhiteSpace(countryCode))
+            Console.WriteLine("Get String is Null or Empty"); ;
+        
         string normalizedCode = countryCode.Trim().ToUpperInvariant();
         string endpoint =
             $"{BaseUrl}/json/stations/bycountrycodeexact/{Uri.EscapeDataString(normalizedCode)}?hidebroken=true";
 
+        Console.WriteLine($"[RadioApi] GET {endpoint}");
+        
         List<RadioStation>? stations = await _httpClient.GetFromJsonAsync<List<RadioStation>>(
             endpoint,
             cancellationToken);
 
+        Console.WriteLine($"[RadioApi] Raw count for {normalizedCode}: {stations?.Count ?? -1}");
+        
         if (stations is null || stations.Count == 0)
             return [];
 
-        return stations
+        var filtered = stations
             .Where(s => s is not null
-                      && !string.IsNullOrWhiteSpace(s.Name)
-                      && !string.IsNullOrWhiteSpace(s.UrlResolved))
+                        && !string.IsNullOrWhiteSpace(s.Name)
+                        && !string.IsNullOrWhiteSpace(s.UrlResolved))
             .Select(s => new RadioStation
             {
                 StationUuid = s.StationUuid?.Trim() ?? string.Empty,
@@ -65,6 +72,9 @@ public sealed class RadioApiService
             })
             .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+        Console.WriteLine($"[RadioApi] Filtered count for {normalizedCode}: {filtered.Count}");
+        return filtered;
     }
 
     public async Task<IReadOnlyList<StateGroup>> GetStationsGroupedByStateAsync(
