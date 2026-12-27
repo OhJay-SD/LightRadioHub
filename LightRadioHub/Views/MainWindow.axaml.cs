@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 using Avalonia.Input;
 using LightRadioHub.Models;
@@ -21,5 +22,18 @@ public partial class MainWindow : Window
 		{
 			vm.PlayStationCommand.Execute(station);
 		}
+	}
+	private void OnVolumeSliderWheelChanged(object? sender, PointerWheelEventArgs e)
+	{
+		if (DataContext is not MainWindowViewModel vm)
+			return;
+
+		const int step = 5;
+		var delta = Math.Sign(e.Delta.Y) * step;
+		if (delta == 0)
+			return;
+
+		vm.Volume = Math.Clamp(vm.Volume + delta, 0, 100);
+		e.Handled = true;
 	}
 }

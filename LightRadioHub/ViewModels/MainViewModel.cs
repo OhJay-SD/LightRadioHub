@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using LightRadioHub.Models;
 using LightRadioHub.Services;
 
+
 namespace LightRadioHub.ViewModels;
 
 public partial class MainWindowViewModel : ObservableObject
@@ -26,7 +27,7 @@ public partial class MainWindowViewModel : ObservableObject
     // filter locally without extra network round-trips.
     private readonly Dictionary<string, List<RadioStation>> _countryStationsCache =
         new(StringComparer.OrdinalIgnoreCase);
-    
+
     // Session Sample & Filtering Helpers
     private List<RadioStation> PickRandomSample(IReadOnlyList<RadioStation> source, int count)
     {
@@ -118,12 +119,13 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private RadioStation? _nowPlayingStation;
 
     [ObservableProperty] private bool _isPlaying;
-
+    [ObservableProperty] private int _volume = 75;
+    
     // Loading / Status State
     [ObservableProperty] private bool _isLoadingStations;
 
     [ObservableProperty] private string? _statusMessage;
-    
+
     // Cascade Hooks
     partial void OnSelectedRegionChanged(string? value)
     {
@@ -211,19 +213,21 @@ public partial class MainWindowViewModel : ObservableObject
 
         List<RadioStation>? stations = null;
         bool fetchSucceeded = _countryStationsCache.TryGetValue(key, out stations) && stations.Count > 0;
-        
+
 //        //Logging fetch
 //        var logPath = "/tmp/lightradiohub-debug.log";
 //        File.AppendAllText(logPath, $"{DateTime.UtcNow:O} key={key} cached={fetchSucceeded} count={stations?.Count ?? -1} cancelled={ct.IsCancellationRequested}\n");
-        
+
         Console.WriteLine($"Still running before if Fetch");
 
         if (!fetchSucceeded)
         {
-//            //It ain't for some reason
+//            ***It ain't for some reason***
             Console.WriteLine($"Still running before try");
-            
-//            //this shit ain't firing
+
+//            ***this shit ain't firing***
+//            To make this whole section function I had to make sure that a cache of 0 wasn't defaulted.
+//            This can probably be improved - sometimes it will be needed, but maybe not on startup. And it also shouldn't freeze the app.
 //            File.AppendAllText(logPath, $"{DateTime.UtcNow:O} ENTER {key} canceled={ct.IsCancellationRequested}\n");
             try
             {
@@ -257,6 +261,7 @@ public partial class MainWindowViewModel : ObservableObject
                     ReplaceDisplayedStations([]);
                     IsLoadingStations = false;
                 }
+
                 return;
             }
         }
@@ -306,25 +311,33 @@ public partial class MainWindowViewModel : ObservableObject
     {
         SelectedCountry = null;
     }
+    private readonly AudioPlayerService _audioPlayer = new();
+    partial void OnVolumeChanged(int value)
+    {
+        _audioPlayer.Volume = value;
+    }
 
     // Playback Commands (Explicit User Action Only)
     [RelayCommand]
-    private void PlayStation(RadioStation? station)
+    public void PlayStation(RadioStation? station)
     {
-        if (station is null)
+        var url = station?.UrlResolved;
+        if (string.IsNullOrWhiteSpace(url))
             return;
 
         NowPlayingStation = station;
+        Console.WriteLine($"Playing {url}");
+        _audioPlayer.Play(url);
         IsPlaying = true;
-        // Audio service call goes here
     }
 
     [RelayCommand]
     private void StopPlayback()
     {
+        _audioPlayer.Stop();
         IsPlaying = false;
-        // Audio service stop call goes here
     }
+
 
     // Session Sample & Filtering Helpers
     private List<RadioStation> GetOrCreateRegionSample(string region)
@@ -376,4 +389,11 @@ public partial class MainWindowViewModel : ObservableObject
                 StateName: g.Key,
                 Stations: g.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList()));
     }
+
+
+
+
+
+
+
 }

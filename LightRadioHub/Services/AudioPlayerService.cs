@@ -1,5 +1,4 @@
 using System;
-using System.Reflection.Metadata.Ecma335;
 using LibVLCSharp.Shared;
 
 namespace LightRadioHub.Services;
@@ -10,14 +9,43 @@ public sealed class AudioPlayerService : IDisposable
 	private readonly MediaPlayer _mediaPlayer;
 	private Media? _currentMedia;
 	private bool _disposed;
-
+	private readonly object _syncLock = new();
+	
 	public AudioPlayerService()
 	{
 		Core.Initialize();
-		_libVlc = new LibVLC("--no-video");
+		_libVlc = new LibVLC("--no-video", "--verbose=2");
 		_mediaPlayer = new MediaPlayer(_libVlc);
+		Volume = 75;
+
+		_mediaPlayer.EncounteredError += OnMediaPlayerEncounteredError;
+		_mediaPlayer.Playing += OnMediaPlayerPlaying;
+		_mediaPlayer.Stopped += OnMediaPlayerStopped;
+//		_mediaPlayer.Opening += (_, _) => Console.WriteLine("[LibVLC] MediaPlayer Opening");
+//		_mediaPlayer.EndReached += (_, _) => Console.WriteLine("[LibVLC] MediaPlayer EndReached");
+		_libVlc.Log += OnLibVlcLog;
+	}
+
+	private static void OnMediaPlayerEncounteredError(object? sender, EventArgs e)
+	{
+		Console.WriteLine("[LibVLC] MediaPlayer EncounteredError");
+	}
+
+	private static void OnMediaPlayerPlaying(object? sender, EventArgs e)
+	{
+		Console.WriteLine("[LibVLC] MediaPlayer Playing");
+	}
+
+	private static void OnMediaPlayerStopped(object? sender, EventArgs e)
+	{
+		Console.WriteLine("[LibVLC] MediaPlayer Stopped");
+	}
+
+	private static void OnLibVlcLog(object? sender, LogEventArgs e)
+	{
+		if (e.Level >= LogLevel.Warning)
 		{
-			Volume = 75;
+			Console.WriteLine($"[LibVLC {e.Level}] {e.Module}: {e.Message}");
 		}
 	}
 
@@ -31,36 +59,53 @@ public sealed class AudioPlayerService : IDisposable
 
 		public void Play(string streamUrl)
 		{
-			ObjectDisposedException.ThrowIf(_disposed, this);
 
 			if (string.IsNullOrWhiteSpace(streamUrl) ||
 			    !Uri.TryCreate(streamUrl.Trim(), UriKind.Absolute, out Uri? uri))
 				return;
+			
+			Media? nextMedia = null;
+			lock (_syncLock)
+			{
+				ObjectDisposedException.ThrowIf(_disposed, this);
 
-			_mediaPlayer.Stop();
-			_currentMedia?.Dispose();
+				if (_mediaPlayer.IsPlaying)
+				{
+					_mediaPlayer.Stop();
+				}
+				_currentMedia?.Dispose();
+				_currentMedia = new Media(_libVlc, uri.AbsoluteUri, FromType.FromLocation);
+				_mediaPlayer.Play(_currentMedia);
+				_currentMedia = nextMedia;
+			}
 
-			_currentMedia = new Media(_libVlc, uri);
-			_mediaPlayer.Play(_currentMedia);
 		}
 
 		public void Stop()
 		{
-			if (_disposed)
-				return;
-			_mediaPlayer.Stop();
+			lock (_syncLock)
+			{
+				if (_disposed)
+				    return;
+				
+				_mediaPlayer.Stop();
+			}
 		}
 
 		public void Dispose()
 		{
-			if (_disposed)
-				return;
+			lock (_syncLock)
+			{
+				if (_disposed)
+					return;
 			
-			_disposed = true;
-			_mediaPlayer.Stop();
-			_currentMedia?.Dispose();
-			_mediaPlayer.Dispose();
-			_libVlc.Dispose();
+				_disposed = true;
+				_mediaPlayer.Stop();
+				_currentMedia?.Dispose();
+				_currentMedia = null;
+				_mediaPlayer.Dispose();
+				_libVlc.Dispose();
+			}
 		}
 		
 }

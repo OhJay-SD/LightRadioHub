@@ -2,7 +2,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LightRadioHub.ViewModels"
         xmlns:models="using:LightRadioHub.Models"
+        xmlns:converters="using:LightRadioHub.Converters"
         x:Class="LightRadioHub.Views.MainWindow"
+        x:Name="RootWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="LightRadioHub"
         Width="960"
@@ -42,12 +44,12 @@
                 </StackPanel>
 
                 <!-- Level 1: Regions (when no region is selected) -->
-                <ListBox ItemsSource="{Binding Regions}"
+                <ListBox ItemsSource="{Binding Regions}" FontSize="15" FontWeight="SemiBold"
                          SelectedItem="{Binding SelectedRegion}"
                          IsVisible="{Binding SelectedRegion, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
 
                 <!-- Level 2: Countries (when region is selected and no country is selected) -->
-                <ListBox ItemsSource="{Binding Countries}"
+                <ListBox ItemsSource="{Binding Countries}" FontSize="15" FontWeight="SemiBold"
                          SelectedItem="{Binding SelectedCountry}"
                          IsVisible="{Binding IsCountryLevelVisible}">
                     <ListBox.ItemTemplate>
@@ -58,7 +60,7 @@
                 </ListBox>
 
                 <!-- Level 3: States / Cities (when country is selected) -->
-                <ListBox ItemsSource="{Binding States}"
+                <ListBox ItemsSource="{Binding States}" FontSize="15" FontWeight="SemiBold"
                          SelectedItem="{Binding SelectedState}"
                          IsVisible="{Binding IsStateLevelVisible}">
                     <ListBox.ItemTemplate>
@@ -71,46 +73,92 @@
         </Border>
 
         <!-- RIGHT PANE: Dynamic Header + Stations List (Single-click selects, Double-click or Play button plays) -->
-        <Border Grid.Row="0" 
-                Grid.Column="1"
-                BorderThickness="1,0,0,0"
-                Background="#1E1F22"
-                BorderBrush="#34363C"
-                Padding="12">
-            <DockPanel LastChildFill="True">
-                <TextBlock DockPanel.Dock="Top"
-                           Text="{Binding RightPaneHeader}"
-                           FontSize="20"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,10" />
-                <TextBlock DockPanel.Dock="Top"
-                           Text="{Binding StatusMessage}"
-                           IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                           FontSize="13"
-                           Opacity="0.8"
-                           Margin="0,0,0,10" />
+<Border Grid.Row="0"
+        Grid.Column="1"
+        BorderThickness="1,0,0,0"
+        Background="#1E1F22"
+        BorderBrush="#34363C"
+        Padding="12">
+    <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding RightPaneHeader}"
+                   FontSize="23"
+                   FontWeight="SemiBold"
+                   TextDecorations="Underline"
+                   Margin="0,0,0,10" />
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding StatusMessage}"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   FontSize="17"
+                   Opacity="0.8"
+                   Margin="0,0,0,10" />
 
-                <ListBox x:Name="StationListBox"
-                         ItemsSource="{Binding DisplayedStations}"
-                         DoubleTapped="StationListBox_DoubleTapped">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:RadioStation">
-                            <Grid ColumnDefinitions="*,Auto" Margin="4">
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding DisplayState}" FontSize="12" Opacity="0.7" />
+        <ListBox x:Name="StationListBox"
+                 ItemsSource="{Binding DisplayedStations}"
+                 DoubleTapped="StationListBox_DoubleTapped">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="models:RadioStation">
+                    <Border Padding="8,6"
+                            CornerRadius="6"
+                            BorderThickness="1"
+                            Margin="2">
+                        <Border.Background>
+                            <MultiBinding Converter="{x:Static converters:PlaybackHighlightConverters.RowBackground}"
+                                          x:CompileBindings="False">
+                                <Binding />
+                                <Binding ElementName="RootWindow" Path="DataContext.NowPlayingStation" />
+                                <Binding ElementName="RootWindow" Path="DataContext.IsPlaying" />
+                            </MultiBinding>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <MultiBinding Converter="{x:Static converters:PlaybackHighlightConverters.RowBorderBrush}"
+                                          x:CompileBindings="False">
+                                <Binding />
+                                <Binding ElementName="RootWindow" Path="DataContext.NowPlayingStation" />
+                                <Binding ElementName="RootWindow" Path="DataContext.IsPlaying" />
+                            </MultiBinding>
+                        </Border.BorderBrush>
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="2">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="17"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Name}" />
+                                    <TextBlock Text="LIVE"
+                                               FontSize="11"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.9">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static converters:PlaybackHighlightConverters.IsActiveBadge}"
+                                                          x:CompileBindings="False">
+                                                <Binding />
+                                                <Binding ElementName="RootWindow" Path="DataContext.NowPlayingStation" />
+                                                <Binding ElementName="RootWindow" Path="DataContext.IsPlaying" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
                                 </StackPanel>
+                                <TextBlock Text="{Binding DisplayState}" FontSize="12" Opacity="0.7" />
+                            </StackPanel>
 
-                                <Button Grid.Column="1"
-                                        Content="Play"
-                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PlayStationCommand}"
-                                        CommandParameter="{Binding}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
+                            <Button Grid.Column="1"
+                                    Content="Play"
+                                    Margin="16,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding ElementName=RootWindow, Path=DataContext.PlayStationCommand}"
+                                    x:CompileBindings="False"
+                                    CommandParameter="{Binding}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Border>
 
         <!-- BOTTOM PLAYER BAR: Decoupled from browsing -->
         <Border Grid.Row="1" 
@@ -121,12 +169,34 @@
                 BorderBrush="#34363C"
                 Padding="12">
             <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Right"
-                        Content="Stop"
-                        Command="{Binding StopPlaybackCommand}"
-                        IsEnabled="{Binding IsPlaying}" />
-
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            VerticalAlignment="Center">
+                    <Slider Width="120"
+                            Minimum="0"
+                            Maximum="100"
+                            Value="{Binding Volume}"
+                            VerticalAlignment="Center"
+                            PointerWheelChanged="OnVolumeSliderWheelChanged">
+                        <Slider.Styles>
+                            <Style Selector="Slider:pointerover">
+                                <Setter Property="Opacity" Value="1" />
+                            </Style>
+                            <Style Selector="Slider:not(:pointerover)">
+                                <Setter Property="Opacity" Value="0.85"/>
+                            </Style>
+                        </Slider.Styles>
+                    </Slider>
+                    <Button Content="Stop"
+                            Command="{Binding StopPlaybackCommand}"
+                            IsEnabled="{Binding IsPlaying}" />
+                    </StackPanel>
+                
                 <TextBlock Text="{Binding NowPlayingStation.Name, TargetNullValue='Nothing playing'}"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
             </DockPanel>
         </Border>
